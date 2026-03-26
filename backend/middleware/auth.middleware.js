@@ -1,16 +1,31 @@
 import jwt from 'jsonwebtoken';
 import redisClient from '../services/redis.service.js';
 
+const extractToken = (req) => {
+    const authHeader = req.headers.authorization;
+
+    if (req.cookies?.token) {
+        return req.cookies.token;
+    }
+
+    if (authHeader?.startsWith('Bearer ')) {
+        return authHeader.split(' ')[1];
+    }
+
+    return null;
+};
+
 export const authUser = async (req, res, next) => {
     try {
-        const token = req.cookies.token || req.headers.authorization.split(' ')[1];
+        const token = extractToken(req);
+
         if (!token) {
             return res.status(401).send({ errors: 'Unauthorized User'});
         }
 
         const isBlacklisted = await redisClient.get(token);
         if (isBlacklisted) {
-            res.cookies('token','');
+            res.clearCookie('token');
             return res.status(401).send({ errors: 'Unauthorized User' });
         }
 

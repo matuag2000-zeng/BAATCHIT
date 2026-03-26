@@ -1,8 +1,9 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_AI_KEY);
+const apiKey = process.env.GOOGLE_AI_KEY;
+const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
 
-const model = genAI.getGenerativeModel({
+const model = genAI?.getGenerativeModel({
   model: "gemini-2.5-flash",
   systemInstruction: `You are an expert AI coding assistant integrated into a real-time collaborative code editor called DevMind.
 
@@ -26,6 +27,27 @@ IMPORTANT: If generating files, always wrap response in the JSON format above. N
 });
 
 export const generateResult = async (prompt) => {
-  const result = await model.generateContent(prompt);
-  return result.response.text();
+  if (!apiKey || !genAI) {
+    const error = new Error("Google AI API key is missing");
+    error.statusCode = 500;
+    throw error;
+  }
+
+  try {
+    const result = await model.generateContent(prompt);
+    return result.response.text();
+  } catch (error) {
+    const statusCode = error?.status || error?.statusCode || 500;
+    const rawMessage = error?.message || "Unable to generate AI response";
+
+    if (statusCode === 403 && rawMessage.toLowerCase().includes("api key was reported as leaked")) {
+      const leakedKeyError = new Error("Google AI API key has been blocked because it was reported as leaked. Please generate a new API key and update your backend/.env file.");
+      leakedKeyError.statusCode = 503;
+      throw leakedKeyError;
+    }
+
+    const aiError = new Error(rawMessage);
+    aiError.statusCode = statusCode;
+    throw aiError;
+  }
 };

@@ -16,10 +16,23 @@ const io = new Server(server,{
     }
 });
 
+const extractSocketToken = (socket) => {
+    const authHeader = socket.handshake.headers.authorization;
+
+    if (socket.handshake.auth?.token) {
+        return socket.handshake.auth.token;
+    }
+
+    if (authHeader?.startsWith('Bearer ')) {
+        return authHeader.split(' ')[1];
+    }
+
+    return null;
+};
+
 io.use(async (socket,next)=>{
     try{
-
-        const token = socket.handshake.auth?.token || socket.handshake.headers.authorization?.split(' ')[1];
+        const token = extractSocketToken(socket);
         const projectId = socket.handshake.query.projectId;
 
         if(!mongoose.Types.ObjectId.isValid(projectId)){
@@ -40,7 +53,7 @@ io.use(async (socket,next)=>{
         next();
 
     }catch(err){
-        new(err)
+        next(err);
     }
 })
 
@@ -51,24 +64,46 @@ console.log(socket.project._id.toString())
 socket.join(socket.roomId);
 
 socket.on('project-message', async (data)=>{
-    const message = data.message;
-    console.log('message' , data)
+    try {
+        const message = data.message;
+        console.log('message' , data)
 
-    const aiIsPresentInMessage = message.includes('@ai');
-    socket.broadcast.to(socket.roomId).emit('project-message',data);
-    if(aiIsPresentInMessage){
-        const prompt = message.replace('@ai' || '@AI','').trim();
+        const aiIsPresentInMessage = typeof message === 'string' && message.toLowerCase().includes('@ai');
+        socket.broadcast.to(socket.roomId).emit('project-message',data);
 
-        const result = await generateResult(prompt);
-        io.to(socket.roomId).emit('project-message',{
-            message: result,
-            sender:{
-                _id : 'ai',
+        if(aiIsPresentInMessage){
+            const prompt = message.replace(/@ai/gi, '').trim();
+
+            if (!prompt) {
+                io.to(socket.roomId).emit('project-message', {
+                    message: 'AI prompt empty hai. `@ai` ke baad message bhejo.',
+                    sender: {
+                        _id : 'ai',
+                        email: 'madat_ke_liye_tayar_bhai'
+                    }
+                });
+                return;
+            }
+
+            const result = await generateResult(prompt);
+            io.to(socket.roomId).emit('project-message',{
+                message: result,
+                sender:{
+                    _id : 'ai',
+                    email: 'madat_ke_liye_tayar_bhai'
+                }
+            });
+        }
+    } catch (err) {
+        console.error('AI socket error', err);
+        io.to(socket.roomId).emit('project-message', {
+            message: err.message || 'AI response generate nahi ho paya.',
+            sender: {
+                _id: 'ai',
                 email: 'madat_ke_liye_tayar_bhai'
             }
         });
-        return;
-    }   
+    }
 })
     
   socket.on('disconnect', () => { 
