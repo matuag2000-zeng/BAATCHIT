@@ -1,33 +1,49 @@
-import mongoose from "mongoose";
 import bcrypt from "bcrypt";
-import jwt  from "jsonwebtoken";
-const userSchema = new mongoose.Schema({
-    email:{
-        type:String,
-        required:true,
-        unique:true,
-        trim:true,
-        lowercase:true,
-        minLength: [6, 'Email must be at least 6 character long'],
-        maxLength:[50,'Email must not be longer then 50 character']
+import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+
+const userSchema = new mongoose.Schema(
+  {
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      minlength: [6, "Email must be at least 6 characters long"],
+      maxlength: [120, "Email must not be longer than 120 characters"],
     },
-    password:{
-        type: String,
-    }
-})
-userSchema.statics.hashPassword = async function(password) {
-    return await bcrypt.hash(password,10);
-}
-userSchema.methods.isValidPassword = async function(password){
-    return await bcrypt.compare(password,this.password);
-}
-userSchema.methods.generateJWT = function () {
-    return jwt.sign(
-        { email : this.email}, 
-        process.env.JWT_SECRET, 
-        { expiresIn: '24h' });
-}
+    password: {
+      type: String,
+      required: true,
+      select: false,
+      minlength: [4, "Password must be at least 4 characters long"],
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
 
-const user = mongoose.model('user',userSchema);
+userSchema.statics.hashPassword = async function hashPassword(password) {
+  return bcrypt.hash(password, 10);
+};
 
-export default user;
+userSchema.methods.isValidPassword = async function isValidPassword(password) {
+  return bcrypt.compare(password, this.password);
+};
+
+userSchema.methods.generateJWT = function generateJWT() {
+  return jwt.sign(
+    {
+      userId: this._id.toString(),
+      email: this.email,
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: "24h" }
+  );
+};
+
+const User = mongoose.model("user", userSchema);
+
+export default User;

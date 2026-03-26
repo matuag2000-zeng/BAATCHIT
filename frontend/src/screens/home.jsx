@@ -1,110 +1,297 @@
-import React, { useContext, useState, useEffect} from "react";
-import { UserContext } from "../context/user.context";
-import axios from "../config/axios.js";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "../config/axios.js";
+import { useUser } from "../context/user.context.jsx";
+
 const Home = () => {
-  const { user } = useContext(UserContext);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [projectName, setProjectName] = useState("");
-  const [project, setProject] = useState([]);
-
   const navigate = useNavigate();
+  const { user, logout, notification, setNotification } = useUser();
+  const [friends, setFriends] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [removedFriends, setRemovedFriends] = useState([]);
+  const [error, setError] = useState("");
+  const [renameDrafts, setRenameDrafts] = useState({});
 
-  function createProject(e) {
-    e.preventDefault();
+  const loadDashboard = async () => {
+    try {
+      const [friendsResponse, requestsResponse, removedResponse] = await Promise.all([
+        axios.get("/friends"),
+        axios.get("/friends/requests"),
+        axios.get("/friends/removed"),
+      ]);
 
-    if (!projectName.trim()) {
-      alert("Project name required");
-      return;
+      setFriends(friendsResponse.data.friends);
+      setRequests(requestsResponse.data.requests);
+      setRemovedFriends(removedResponse.data.removed || []);
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to load dashboard");
     }
-
-    console.log("Project created:", projectName);
-
-    setProjectName("");
-    setIsModalOpen(false);
-
-    axios.post("/project/create",{
-      name: projectName,
-    }).then((res) => {
-      console.log("Server response:", res);
-      setIsModalOpen(false);
-    }).catch((err) => {
-      console.error(err);
-    })
-  }
+  };
 
   useEffect(() => {
-    
-    axios.get('/project/all').then((res)=>{
-      
+    loadDashboard();
+  }, []);
 
-      setProject(res.data.projects);
+  const respondToRequest = async (friendshipId, action) => {
+    try {
+      await axios.patch(`/friends/${friendshipId}/respond`, { action });
+      await loadDashboard();
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to update request");
+    }
+  };
 
-    }).catch((err)=>{
-      console.error(err);
-    })
+  const saveNickname = async (friendshipId) => {
+    try {
+      await axios.patch(`/friends/${friendshipId}/nickname`, {
+        nickname: renameDrafts[friendshipId] || "",
+      });
+      await loadDashboard();
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to rename friend");
+    }
+  };
 
-  } , []);
+  const removeFriend = async (friendshipId) => {
+    try {
+      const response = await axios.delete(`/friends/${friendshipId}`);
+      setNotification(response.data.message || "Friend removed");
+      await loadDashboard();
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to remove friend");
+    }
+  };
 
-     return (
-        <main className='p-4'>
-            <div className="projects flex flex-wrap gap-3">
-                <button
-                    onClick={() => setIsModalOpen(true)}
-                    className="project p-4 border border-slate-300 rounded-md">
-                    New Project
-                    <i className="ri-link ml-2"></i>
-                </button>
+  const resendFriendRequest = async (friendshipId) => {
+    try {
+      const response = await axios.post(`/friends/${friendshipId}/resend`);
+      setNotification(response.data.message || "Friend request sent again");
+      await loadDashboard();
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to send request again");
+    }
+  };
 
-                {
-                    project.map((project) => (
-                        <div key={project._id}
-                            onClick={() => {
-                                navigate(`/project`, {
-                                    state: { project }
-                                })
-                            }}
-                            className="project flex flex-col gap-2 cursor-pointer p-4 border border-slate-300 rounded-md min-w-52 hover:bg-slate-200">
-                            <h2
-                                className='font-semibold'
-                            >{project.name}</h2>
+  const deleteRemovedFriend = async (friendshipId) => {
+    try {
+      const response = await axios.delete(`/friends/${friendshipId}/permanent`);
+      setNotification(response.data.message || "Removed friend deleted");
+      await loadDashboard();
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to delete removed friend");
+    }
+  };
 
-                            <div className="flex gap-2">
-                                <p> <small> <i className="ri-user-line"></i> Collaborators</small> :</p>
-                                {project.users.length}
-                            </div>
+  return (
+    <main className="dashboard-shell">
+      {notification ? <div className="auth-toast">{notification}</div> : null}
+      <section className="dashboard-topbar">
+        <div>
+          <p className="hero-kicker">Secure Dashboard</p>
+          <h1 className="font">स्वाGAT HAI</h1>
+          <p className="dashboard-subtle">
+            Signed in as <strong>{user?.email}</strong>. Other users still never see it.
+          </p>
+        </div>
 
-                        </div>
-                    ))
-                }
+        <button className="ghost-button" onClick={logout}>
+          Log Out
+        </button>
+      </section>
 
+      {error ? <p className="banner-error">{error}</p> : null}
 
+      <section className="dashboard-grid">
+        <article className="panel">
+          <div className="panel-heading">
+            <div>
+              <p className="panel-kicker">Your Info</p>
+              <h2>Account details</h2>
             </div>
+          </div>
 
-            {isModalOpen && (
-                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-                    <div className="bg-white p-6 rounded-md shadow-md w-1/3">
-                        <h2 className="text-xl mb-4">Create New Project</h2>
-                        <form onSubmit={createProject}>
-                            <div className="mb-4">
-                                <label className="block text-sm font-medium text-gray-700">Project Name</label>
-                                <input
-                                    onChange={(e) => setProjectName(e.target.value)}
-                                    value={projectName}
-                                    type="text" className="mt-1 block w-full p-2 border border-gray-300 rounded-md" required />
-                            </div>
-                            <div className="flex justify-end">
-                                <button type="button" className="mr-2 px-4 py-2 bg-gray-300 rounded-md" onClick={() => setIsModalOpen(false)}>Cancel</button>
-                                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-md">Create</button>
-                            </div>
-                        </form>
+          <div className="friend-card">
+            <div className="friend-card-top">
+              <div>
+                <p className="friend-label">Logged in email</p>
+                <span className="friend-meta">{user?.email}</span>
+              </div>
+              <span className="pill">Private</span>
+            </div>
+            <p className="empty-state">
+              
+            </p>
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-heading">
+            <div>
+              <p className="panel-kicker">Friend Requests</p>
+              <h2>Stay anonymous, still stay connected</h2>
+            </div>
+          </div>
+
+          <div className="request-list">
+            {requests.length === 0 ? (
+              <p className="empty-state">No pending requests right now.</p>
+            ) : (
+              requests.map((request) => (
+                <div className="request-card" key={request._id}>
+                  <div>
+                    <h3>{request.friendLabel}</h3>
+                    <p>
+                      {request.direction === "incoming" ? "Wants to connect from" : "You sent a request in"}{" "}
+                      {request.room?.name}
+                    </p>
+                  </div>
+
+                  {request.direction === "incoming" ? (
+                    <div className="request-actions">
+                      <button
+                        className="ghost-button"
+                        onClick={() => respondToRequest(request._id, "reject")}
+                      >
+                        Decline
+                      </button>
+                      <button
+                        className="primary-button"
+                        onClick={() => respondToRequest(request._id, "accept")}
+                      >
+                        Accept
+                      </button>
                     </div>
+                  ) : (
+                    <span className="pill">Pending</span>
+                  )}
                 </div>
+              ))
             )}
+          </div>
+        </article>
+      </section>
 
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <p className="panel-kicker">Friends</p>
+            <h2>Your private मित्र list</h2>
+          </div>
+        </div>
 
-        </main>
-    )
+        <div className="friend-grid">
+          {friends.length === 0 ? (
+            <p className="empty-state">
+              No accepted मित्र yet. Send a request inside a room to build your list.
+            </p>
+          ) : (
+            friends.map((friend) => (
+              <article className="friend-card" key={friend._id}>
+                <div className="friend-card-top">
+                  <div>
+                    <p className="friend-label">{friend.privateNickname || friend.friendLabel}</p>
+                    <span className="friend-meta">
+                      Seen as {friend.friendLabel} in {friend.room?.name}
+                    </span>
+                  </div>
+                  <span className="pill">Anonymous</span>
+                </div>
+
+                <div className="nickname-row">
+                  <input
+                    className="auth-input"
+                    value={renameDrafts[friend._id] ?? friend.privateNickname ?? ""}
+                    onChange={(event) =>
+                      setRenameDrafts((current) => ({
+                        ...current,
+                        [friend._id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Private nickname e.g. Study buddy"
+                  />
+                  <button className="ghost-button" onClick={() => saveNickname(friend._id)}>
+                    Save
+                  </button>
+                  <button
+                    className="primary-button"
+                    onClick={() => navigate(`/friends/${friend._id}/chat`)}
+                  >
+                    Private Chat
+                  </button>
+                  <button className="ghost-button" onClick={() => removeFriend(friend._id)}>
+                    Remove
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <p className="panel-kicker">Removed मित्र</p>
+            <h2>Send a request again if removal happened by mistake</h2>
+          </div>
+        </div>
+
+        <div className="friend-grid">
+          {removedFriends.length === 0 ? (
+            <p className="empty-state">No removed मित्र right now.</p>
+          ) : (
+            removedFriends.map((friend) => (
+              <article className="friend-card" key={friend._id}>
+                <div className="friend-card-top">
+                  <div>
+                    <p className="friend-label">{friend.friendLabel}</p>
+                    <span className="friend-meta">
+                      Last seen in {friend.room?.name || "a room"}.
+                    </span>
+                  </div>
+                  <span className="pill">Removed</span>
+                </div>
+
+                <button
+                  className="primary-button"
+                  onClick={() => resendFriendRequest(friend._id)}
+                >
+                  Send Again
+                </button>
+                <button
+                  className="ghost-button"
+                  onClick={() => deleteRemovedFriend(friend._id)}
+                >
+                  Delete
+                </button>
+              </article>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <p className="panel-kicker">Chat</p>
+            <h2>Open the chat workspace</h2>
+          </div>
+        </div>
+
+        <div className="friend-card">
+          <div>
+            <p className="friend-label">Go to chat</p>
+            <span className="friend-meta">
+              
+            </span>
+          </div>
+          <button className="primary-button" onClick={() => navigate("/project")}>
+            Go To Chat
+          </button>
+        </div>
+      </section>
+    </main>
+  );
 };
 
 export default Home;

@@ -1,34 +1,24 @@
-import React, {useContext, useEffect,useState} from 'react'
-import { useNavigate} from 'react-router-dom';
-import {UserContext} from '../context/user.context'
+import { Navigate } from "react-router-dom";
+import { useUser } from "../context/user.context.jsx";
 
-const UserAuth = ({ children }) =>{
-    const {user} =useContext(UserContext)
-    const [loading,setLoading] =useState(true)
-    const token =localStorage.getItem('token')
-    const navigate = useNavigate()
+const UserAuth = ({ children }) => {
+  const { user, initializing } = useUser();
 
-   
+  if (initializing) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[var(--bg)] text-[var(--text)]">
+        <div className="rounded-3xl border border-white/10 bg-white/5 px-6 py-4 text-sm text-slate-300">
+          Loading your secure session...
+        </div>
+      </div>
+    );
+  }
 
-    useEffect(()=>{
-        if(user){
-        setLoading(false)
-    }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
 
-        if(!token){
-            navigate('/login')
-        }
-        if(!user){
-            navigate('/login')
-        }
-    },[])
-    if(loading){
-        return <div>Loading</div>
-    }
+  return children;
+};
 
-  return (
-    <>{children}</>
-  )
-}
-
-export default UserAuth
+export default UserAuth;

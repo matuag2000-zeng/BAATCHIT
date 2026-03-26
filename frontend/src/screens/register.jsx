@@ -1,118 +1,91 @@
-import React, { useState, useContext } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UserContext } from "../context/user.context.jsx";
 import axios from "../config/axios.js";
+import { useUser } from "../context/user.context.jsx";
 
 const Register = () => {
+  const navigate = useNavigate();
+  const { setUser } = useUser();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const { setUser } = useContext(UserContext);
-  const navigate = useNavigate();
+  const submitHandler = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
 
-  function submitHandler(e) {
-    e.preventDefault();
-
-    axios
-      .post("/users/register", {
-        email,
-        password,
-      })
-      .then((res) => {
-        localStorage.setItem("token", res.data.token);
-        setUser(res.data.user);
-        navigate("/home");
-      })
-      .catch((err) => {
-        console.log(err.response?.data);
-      });
-  }
+    try {
+      const response = await axios.post("/users/register", { email, password });
+      localStorage.setItem("token", response.data.token);
+      setUser(response.data.user);
+      navigate("/home");
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "Unable to create account right now");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0b0f1a]">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0f1525] p-8 shadow-2xl">
+    <main className="auth-shell">
+      <section className="auth-panel">
+        <p className="auth-kicker">BAATCHIT</p>
+        <h1 className="auth-title">Create a privacy-first account</h1>
+        <p className="auth-copy">
+          We keep authentication separate from your room identity so your real email
+          never appears in chat.
+        </p>
 
-        {/* Heading */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold text-white">
-            Create your account
-          </h1>
-          <p className="text-sm text-gray-400 mt-1">
-            Enter your credentials to continue
-          </p>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={submitHandler} className="space-y-5">
-
-          {/* Email */}
-          <div>
-            <label className="block text-xs uppercase tracking-wide text-gray-400 mb-2">
-              Email
-            </label>
+        <form className="auth-form" onSubmit={submitHandler}>
+          <label className="auth-label">
+            Email
             <input
-              onChange={(e) => setEmail(e.target.value)}
+              className="auth-input"
               type="email"
-              placeholder="name@company.com"
-              className="w-full rounded-lg bg-[#0b1020] border border-white/10
-              px-4 py-3 text-sm text-white placeholder-gray-500
-              focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30
-              outline-none transition"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
+              required
             />
-          </div>
+          </label>
 
-          {/* Password with Eye */}
-          <div>
-            <label className="block text-xs uppercase tracking-wide text-gray-400 mb-2">
-              Password
-            </label>
-
+          <label className="auth-label">
+            Password
             <div className="relative">
               <input
-                onChange={(e) => setPassword(e.target.value)}
+                className="auth-input pr-14"
                 type={showPassword ? "text" : "password"}
-                placeholder="••••••••"
-                className="w-full rounded-lg bg-[#0b1020] border border-white/10
-                px-4 py-3 pr-12 text-sm text-white placeholder-gray-500
-                focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30
-                outline-none transition"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Minimum 4 characters"
+                required
               />
-
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2
-                text-gray-400 hover:text-white transition"
+                onClick={() => setShowPassword((current) => !current)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-lg transition hover:scale-110"
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? "🙈" : "👁️"}
+                {showPassword ? "🙈" : "🐵"}
               </button>
             </div>
-          </div>
+          </label>
 
-          {/* Button */}
-          <button
-            type="submit"
-            className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-medium
-            hover:bg-indigo-500 active:bg-indigo-700 transition shadow-lg"
-          >
-            Create New User
+          {error ? <p className="auth-error">{error}</p> : null}
+
+          <button className="primary-button" type="submit" disabled={submitting}>
+            {submitting ? "Creating account..." : "Create Account"}
           </button>
         </form>
 
-        {/* Login link */}
-        <p className="mt-6 text-center text-sm text-gray-400">
-          Have an account?{" "}
-          <Link
-            to="/login"
-            className="text-indigo-400 hover:text-indigo-300 font-medium"
-          >
-            Sign in
-          </Link>
+        <p className="auth-footer">
+          Already registered? <Link to="/login">Sign in</Link>
         </p>
-
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 

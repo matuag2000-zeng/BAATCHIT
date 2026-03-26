@@ -23,7 +23,14 @@ export const authUser = async (req, res, next) => {
             return res.status(401).send({ errors: 'Unauthorized User'});
         }
 
-        const isBlacklisted = await redisClient.get(token);
+        let isBlacklisted = false;
+
+        try {
+            isBlacklisted = await redisClient.get(token);
+        } catch (redisError) {
+            console.log("Redis auth blacklist skipped:", redisError.message);
+        }
+
         if (isBlacklisted) {
             res.clearCookie('token');
             return res.status(401).send({ errors: 'Unauthorized User' });
@@ -31,6 +38,7 @@ export const authUser = async (req, res, next) => {
 
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         req.user = decoded;
+        req.userId = decoded.userId;
         next();
     } catch (error) {
         console.log(error);
