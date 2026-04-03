@@ -3,6 +3,7 @@ import http from "http";
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import app from "./app.js";
+import connect from "./db/db.js";
 import Room from "./models/room.model.js";
 import Friendship from "./models/friendship.model.js";
 import { generateResult } from "./services/ai.service.js";
@@ -433,6 +434,17 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(port, () => {
-  console.log(`server is running on port ${port}`);
-});
+const startServer = async () => {
+  try {
+    await connect();
+
+    server.listen(port, () => {
+      console.log(`server is running on port ${port}`);
+    });
+  } catch (error) {
+    console.error("Database connection failed:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();
